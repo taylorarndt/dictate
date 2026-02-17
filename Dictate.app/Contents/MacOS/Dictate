@@ -1,0 +1,124 @@
+#!/Library/Frameworks/Python.framework/Versions/3.12/bin/python3
+"""
+Dictate.app — macOS app wrapper that requests permissions then runs dictate.
+"""
+import sys
+import time
+import os
+
+# Ensure our packages are findable
+sys.path.insert(0, "/Users/taylorarndt/Developer/dictate")
+os.environ["PATH"] = "/Library/Frameworks/Python.framework/Versions/3.12/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+
+LOG_PATH = "/tmp/dictate.log"
+
+
+def setup_logging():
+    """Redirect stdout/stderr to log file."""
+    log = open(LOG_PATH, "a")
+    sys.stdout = log
+    sys.stderr = log
+
+
+def request_accessibility():
+    """Prompt the user for Accessibility permission via the system dialog."""
+    import ctypes
+    import ctypes.util
+
+    core_foundation = ctypes.cdll.LoadLibrary(ctypes.util.find_library("CoreFoundation"))
+    app_services = ctypes.cdll.LoadLibrary(
+        "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"
+    )
+
+    kAXTrustedCheckOptionPrompt = core_foundation.CFStringCreateWithCString(
+        None, b"AXTrustedCheckOptionPrompt", 0
+    )
+    kCFBooleanTrue = ctypes.c_void_p.in_dll(core_foundation, "kCFBooleanTrue")
+
+    keys = (ctypes.c_void_p * 1)(kAXTrustedCheckOptionPrompt)
+    values = (ctypes.c_void_p * 1)(kCFBooleanTrue)
+    options = core_foundation.CFDictionaryCreate(
+        None, keys, values, 1, None, None
+    )
+
+    app_services.AXIsProcessTrustedWithOptions.restype = ctypes.c_bool
+    app_services.AXIsProcessTrustedWithOptions.argtypes = [ctypes.c_void_p]
+    trusted = app_services.AXIsProcessTrustedWithOptions(options)
+
+    return trusted
+
+
+def request_microphone():
+    """Request microphone permission via AVFoundation."""
+    try:
+        import AVFoundation
+
+        status = AVFoundation.AVCaptureDevice.authorizationStatusForMediaType_(
+            AVFoundation.AVMediaTypeAudio
+        )
+        if status == 0:  # AVAuthorizationStatusNotDetermined
+            print("Requesting microphone permission...", flush=True)
+            import threading
+
+            event = threading.Event()
+            result = [False]
+
+            def handler(granted):
+                result[0] = granted
+                event.set()
+
+            AVFoundation.AVCaptureDevice.requestAccessForMediaType_completionHandler_(
+                AVFoundation.AVMediaTypeAudio, handler
+            )
+            event.wait(timeout=60)
+            return result[0]
+        elif status == 3:  # AVAuthorizationStatusAuthorized
+            return True
+        else:
+            print(
+                "Microphone access denied. Enable at:\n"
+                "  System Settings → Privacy & Security → Microphone → Dictate",
+                flush=True,
+            )
+            return False
+    except ImportError:
+        return True
+
+
+def main():
+    setup_logging()
+    print("Dictate.app starting...", flush=True)
+
+    # 1. Request Accessibility
+    trusted = request_accessibility()
+    if not trusted:
+        print(
+            "Accessibility permission requested.\n"
+            "Please grant access in the system dialog.\n"
+            "Waiting for permission...",
+            flush=True,
+        )
+        from ApplicationServices import AXIsProcessTrusted
+
+        while not AXIsProcessTrusted():
+            time.sleep(1)
+        print("Accessibility permission granted!", flush=True)
+
+    # 2. Request Microphone
+    mic_ok = request_microphone()
+    if not mic_ok:
+        print("Waiting for microphone permission...", flush=True)
+        time.sleep(3)
+
+    # 3. Run dictate
+    print("Permissions OK. Starting dictation service...", flush=True)
+    from dictate.app import App
+    from dictate.config import Config
+
+    config = Config()
+    app = App(config)
+    app.run()
+
+
+if __name__ == "__main__":
+    main()
