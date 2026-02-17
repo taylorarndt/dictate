@@ -21,13 +21,19 @@ def _make_tone(freq: float) -> np.ndarray:
 
 def beep_start() -> None:
     """Play a short high-pitched beep to indicate recording started. Blocks until complete."""
-    tone = _make_tone(_START_FREQ)
-    sd.play(tone, samplerate=_OUTPUT_SAMPLE_RATE)
-    sd.wait()
+    try:
+        tone = _make_tone(_START_FREQ)
+        sd.play(tone, samplerate=_OUTPUT_SAMPLE_RATE)
+        sd.wait()
+    except Exception:
+        pass  # Never let a beep failure crash the app
 
 
 def beep_stop() -> None:
     """Play a short low-pitched beep to indicate recording stopped. Blocks until complete."""
-    tone = _make_tone(_STOP_FREQ)
-    sd.play(tone, samplerate=_OUTPUT_SAMPLE_RATE)
-    sd.wait()
+    try:
+        tone = _make_tone(_STOP_FREQ)
+        sd.play(tone, samplerate=_OUTPUT_SAMPLE_RATE)
+        sd.wait()
+    except Exception:
+        pass  # Never let a beep failure crash the app
