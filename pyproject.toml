@@ -11,6 +11,7 @@ dependencies = [
     "sounddevice",
     "numpy",
     "mlx-whisper",
+    "mlx-lm",
     "pynput",
 ]
 

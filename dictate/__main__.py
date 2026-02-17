@@ -3,7 +3,7 @@ import sys
 
 import sounddevice as sd
 
-from .config import Config, MODEL_ALIASES
+from .config import Config, MODEL_ALIASES, REFINER_MODEL_ALIASES
 
 
 def parse_args() -> Config:
@@ -49,6 +49,17 @@ def parse_args() -> Config:
         default=None,
         help="Audio input device index (see --list-devices)",
     )
+    parser.add_argument(
+        "--no-refine",
+        action="store_true",
+        help="Disable AI text refinement (output raw transcription)",
+    )
+    parser.add_argument(
+        "--refiner-model",
+        default=Config.refiner_model,
+        help="Refiner LLM model name or HF repo (default: %(default)s). "
+        f"Aliases: {', '.join(REFINER_MODEL_ALIASES)}",
+    )
 
     args = parser.parse_args()
 
@@ -63,6 +74,8 @@ def parse_args() -> Config:
         beep=not args.no_beep,
         preload=not args.no_preload,
         device=args.device,
+        refine=not args.no_refine,
+        refiner_model=args.refiner_model,
     )
 
 
